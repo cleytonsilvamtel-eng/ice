@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arquitetura de Referência de IPM</title>
+<style>
+  /* Identidade visual: ajuste aqui com os valores oficiais do manual de marca */
+  :root {
+    --azul: #005CA9;          /* azul institucional */
+    --azul-escuro: #003A70;
+    --azul-claro: #5BA7DC;
+    --laranja: #F39200;       /* laranja institucional */
+    --gelo: #EEF4FA;
+    --tinta: #14304F;
+    --cinza: #56667A;
+    --linha: #C9D6E4;
+    --branco: #FFFFFF;
+    --fonte: "CAIXA Std", "Futura PT", "Futura", "Century Gothic", "Avenir Next", "Segoe UI", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--azul-escuro); overflow: hidden; font-family: var(--fonte); color: var(--tinta); }
+
+  /* Palco 16:9 escalado para a janela */
+  .stage { position: absolute; width: 1600px; height: 900px; left: 50%; top: 50%; transform-origin: 0 0; background: var(--branco); overflow: hidden; }
+
+  .slide { position: absolute; inset: 0; padding: 64px 80px 0; visibility: hidden; opacity: 0; }
+  .slide.active { visibility: visible; opacity: 1; }
+
+  /* Faixa lateral: as duas cores atravessando o canto, em todos os slides internos */
+  .slide::before { content: ""; position: absolute; left: 0; top: 0; width: 14px; height: 100%; background: linear-gradient(var(--azul) 0 72%, var(--laranja) 72% 100%); }
+  .slide.capa::before, .slide.fim::before { display: none; }
+
+  h1 { font-size: 88px; line-height: 1.02; font-weight: 700; letter-spacing: -1.5px; }
+  h2 { font-size: 62px; line-height: 1.08; font-weight: 700; color: var(--azul); letter-spacing: -0.5px; max-width: 1300px; }
+  .lead { font-size: 31px; line-height: 1.4; color: var(--cinza); margin-top: 14px; max-width: 1260px; }
+  .secao { font-size: 20px; color: var(--laranja); font-weight: 700; margin-bottom: 10px; }
+  p, li { font-size: 25px; line-height: 1.4; }
+  strong { font-weight: 700; }
+  .fonte-nota { position: absolute; left: 80px; bottom: 58px; font-size: 16px; color: var(--cinza); }
+
+  /* Rodapé */
+  .rodape { position: absolute; left: 0; right: 0; bottom: 0; height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 40px 0 80px; font-size: 16px; color: var(--cinza); border-top: 1px solid var(--linha); background: var(--branco); z-index: 5; }
+  .rodape .nav { display: flex; gap: 8px; align-items: center; }
+  .rodape button { font: inherit; font-size: 16px; color: var(--azul); background: none; border: 1px solid var(--linha); border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+  .rodape button:hover { border-color: var(--azul); }
+  .rodape button:focus-visible, .indice button:focus-visible { outline: 3px solid var(--laranja); outline-offset: 2px; }
+  .progresso { position: absolute; left: 0; bottom: 44px; height: 5px; background: var(--laranja); transition: width .5s ease; z-index: 6; }
+  .stage.escuro .rodape { background: var(--azul); color: #CFE0F2; border-top-color: rgba(255,255,255,.15); }
+  .stage.escuro .rodape button { color: var(--branco); border-color: rgba(255,255,255,.35); }
+
+  /* Transição: duas faixas, azul e laranja, cruzam a tela na diagonal */
+  .wipe { position: absolute; inset: 0; pointer-events: none; z-index: 20; overflow: hidden; }
+  .wipe span { position: absolute; top: -20%; height: 140%; width: 75%; left: -100%; transform: skewX(-18deg); }
+  .wipe .w1 { background: var(--azul); }
+  .wipe .w2 { background: var(--laranja); width: 18%; }
+  .wipe.run .w1 { animation: varre 820ms cubic-bezier(.7,0,.3,1) forwards; }
+  .wipe.run .w2 { animation: varre2 820ms cubic-bezier(.7,0,.3,1) forwards; }
+  .wipe.volta .w1, .wipe.volta .w2 { animation-direction: reverse; }
+  @keyframes varre { 0% { left: -100%; } 100% { left: 140%; } }
+  @keyframes varre2 { 0% { left: -40%; } 100% { left: 200%; } }
+  @media (prefers-reduced-motion: reduce) {
+    .wipe { display: none; }
+    .slide { transition: opacity .2s; }
+  }
+
+  /* Capa */
+  .capa { background: var(--azul); color: var(--branco); padding: 0; }
+  .capa .faixas span { position: absolute; top: -10%; height: 130%; transform: skewX(-18deg); }
+  .capa .faixas .f1 { right: -120px; width: 330px; background: var(--azul-escuro); }
+  .capa .faixas .f2 { right: 230px; width: 70px; background: var(--laranja); }
+  .capa .conteudo { position: absolute; left: 110px; top: 220px; width: 1000px; }
+  .capa h1 { color: var(--branco); }
+  .capa .sub { font-size: 32px; line-height: 1.35; margin-top: 30px; color: #D6E6F6; max-width: 900px; }
+  .capa .meta { margin-top: 70px; font-size: 22px; color: #D6E6F6; border-left: 6px solid var(--laranja); padding-left: 18px; line-height: 1.5; }
+  .capa .dica { position: absolute; left: 110px; bottom: 80px; font-size: 18px; color: #A9C6E6; }
+
+  /* Componentes */
+  .grid { display: grid; gap: 20px; }
+  .caixa-item { border: 2px solid var(--linha); border-radius: 10px; padding: 26px 28px; background: var(--branco); }
+  .caixa-item h3 { font-size: 29px; color: var(--azul); margin-bottom: 6px; }
+  .caixa-item p { font-size: 23px; line-height: 1.35; color: var(--tinta); }
+  .caixa-item.destaque { border-color: var(--laranja); background: #FFF6E8; }
+  .caixa-item.pendente { border-style: dashed; }
+  .num { display: inline-block; min-width: 48px; height: 48px; border-radius: 24px; background: var(--azul); color: var(--branco); font-size: 24px; font-weight: 700; text-align: center; line-height: 48px; margin-right: 18px; }
+
+  .duas-col { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; margin-top: 44px; }
+  .lista-passos { list-style: none; }
+  .lista-passos li { display: flex; align-items: center; margin-bottom: 30px; font-size: 30px; }
+  .lista-marcas { list-style: none; }
+  .lista-marcas li { padding-left: 34px; position: relative; margin-bottom: 26px; font-size: 30px; }
+  .lista-marcas li::before { content: ""; position: absolute; left: 0; top: 15px; width: 14px; height: 14px; background: var(--laranja); transform: skewX(-18deg); }
+  .rotulo-col { font-size: 26px; font-weight: 700; color: var(--azul); margin-bottom: 18px; padding-bottom: 8px; border-bottom: 3px solid var(--azul); }
+
+  /* Slide pergunta */
+  .pergunta { font-size: 42px; line-height: 1.2; color: var(--tinta); font-weight: 700; border-left: 10px solid var(--laranja); padding-left: 28px; margin-top: 36px; max-width: 1300px; }
+
+    .funcoes .caixa-item { padding: 14px 22px; }
+  .funcoes h3 { font-size: 24px; margin-bottom: 2px; }
+  .funcoes p { font-size: 19px; }
+
+  /* Domínios */
+  .dominios { grid-template-columns: repeat(5, 1fr); margin-top: 44px; }
+  .dominios .caixa-item { min-height: 390px; display: flex; flex-direction: column; }
+  .dominios .dono { font-size: 19px; color: var(--cinza); margin-bottom: 10px; }
+  .regra { margin-top: 40px; background: var(--azul); color: var(--branco); border-radius: 10px; padding: 28px 36px; font-size: 30px; line-height: 1.35; }
+  .regra strong { color: #FFD08A; }
+
+  /* Mercado */
+  .mercado { display: grid; grid-template-columns: 600px 1fr; gap: 70px; margin-top: 70px; align-items: start; }
+  .frase-forte { font-size: 58px; line-height: 1.15; font-weight: 700; color: var(--azul); }
+  .frase-forte span { display: block; color: var(--tinta); font-size: 34px; font-weight: 400; margin-top: 28px; line-height: 1.35; }
+
+  /* Arquitetura (posições absolutas no palco de 1600x900) */
+  .arq .bloco { position: absolute; border: 2px solid var(--linha); border-radius: 10px; background: var(--branco); padding: 12px 20px; }
+  .arq .bloco b { display: block; font-size: 23px; color: var(--tinta); }
+  .arq .bloco small { display: block; font-size: 18px; color: var(--cinza); margin-top: 2px; }
+  .arq .bloco.forte { border-color: var(--azul); background: #E6F0FA; border-width: 3px; }
+  .arq .container { position: absolute; border: 2px solid var(--azul); border-radius: 12px; }
+  .arq .container > span { position: absolute; left: 20px; top: 10px; font-size: 21px; font-weight: 700; color: var(--azul); }
+  .arq .dest { position: absolute; border: 2px solid var(--linha); border-radius: 8px; font-size: 20px; display: flex; align-items: center; justify-content: center; background: var(--branco); }
+  .arq .dest.ei { border-color: var(--laranja); background: #FFF6E8; font-weight: 700; }
+  .arq .seg { position: absolute; background: var(--gelo); border-radius: 10px; font-size: 21px; display: flex; align-items: center; justify-content: center; color: var(--tinta); }
+  .arq svg { position: absolute; inset: 0; pointer-events: none; }
+
+  /* Princípios */
+  .principios { grid-template-columns: repeat(3, 1fr); margin-top: 48px; gap: 22px; }
+  .principios .caixa-item { padding: 28px 28px; min-height: 160px; }
+  .principios h3 { font-size: 28px; }
+  .principios p { font-size: 23px; }
+
+  /* Cobertura */
+  .cobertura { grid-template-columns: repeat(4, 1fr); margin-top: 48px; gap: 22px; }
+  .cobertura .caixa-item { padding: 26px 26px; min-height: 150px; }
+  .cobertura h3 { font-size: 28px; }
+  .cobertura p { font-size: 23px; color: var(--cinza); }
+
+  /* Integração */
+  .fluxo { display: flex; align-items: center; gap: 0; margin-top: 40px; position: relative; padding-bottom: 76px; }
+  .fluxo .direto { position: absolute; left: 0; top: 140px; width: 820px; height: 70px; overflow: visible; }
+  .fluxo .etapa { flex: 0 0 232px; height: 140px; border-radius: 10px; display: flex; flex-direction: column; justify-content: center; align-items: center; font-size: 26px; font-weight: 700; text-align: center; padding: 10px; }
+  .fluxo .etapa small { font-size: 19px; font-weight: 400; margin-top: 4px; }
+  .fluxo .ipm { background: var(--azul); color: var(--branco); }
+  .fluxo .ei { background: #FFF6E8; border: 3px solid var(--laranja); color: var(--tinta); }
+  .fluxo .itsm { background: var(--gelo); border: 2px solid var(--linha); color: var(--tinta); }
+  .fluxo .seta { flex: 0 0 62px; height: 4px; background: var(--cinza); position: relative; }
+  .fluxo .seta::after { content: ""; position: absolute; right: -2px; top: -8px; border-left: 16px solid var(--cinza); border-top: 10px solid transparent; border-bottom: 10px solid transparent; }
+  .integra { display: grid; grid-template-columns: 820px 1fr; gap: 64px; }
+  .contratos { margin-top: 18px; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .contratos .caixa-item { padding: 18px 22px; min-height: 124px; }
+  .contratos h3 { font-size: 27px; margin-bottom: 4px; }
+  .contratos p { font-size: 22px; }
+  .campos { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 12px; }
+  .campos span { font-size: 22px; border: 2px solid var(--azul-claro); color: var(--tinta); border-radius: 20px; padding: 6px 14px; background: var(--branco); }
+
+  /* Sombreamento */
+  .comparacao { display: grid; grid-template-columns: 220px 1fr 1fr; margin-top: 36px; border-radius: 10px; overflow: hidden; border: 2px solid var(--linha); }
+  .comparacao div { padding: 16px 24px; font-size: 23px; line-height: 1.35; border-top: 1px solid var(--linha); }
+  .comparacao .cab { font-size: 28px; font-weight: 700; color: var(--branco); background: var(--azul); border-top: none; }
+  .comparacao .cab.som { background: var(--laranja); color: var(--tinta); }
+  .comparacao .vazio { background: var(--azul); border-top: none; }
+  .comparacao .rot { font-weight: 700; color: var(--azul); background: var(--gelo); }
+  .regras-som { margin-top: 34px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px 48px; list-style: none; counter-reset: r; }
+  .regras-som li { font-size: 25px; padding-left: 48px; position: relative; counter-increment: r; }
+  .regras-som li::before { content: counter(r); position: absolute; left: 0; top: 1px; width: 34px; height: 34px; border-radius: 17px; background: var(--laranja); color: var(--tinta); font-size: 19px; font-weight: 700; text-align: center; line-height: 34px; }
+
+  /* Gráficos */
+  .grafico { margin-top: 30px; }
+  .legenda { display: flex; gap: 32px; font-size: 23px; margin-bottom: 18px; color: var(--tinta); }
+  .legenda i { display: inline-block; width: 18px; height: 18px; border-radius: 4px; margin-right: 8px; vertical-align: -2px; }
+  .barra-linha { display: grid; grid-template-columns: 430px 1fr; align-items: center; height: 68px; }
+  .barra-linha .nome { font-size: 26px; color: var(--tinta); }
+  .barra { display: flex; align-items: center; gap: 2px; height: 38px; }
+  .barra .s { height: 100%; position: relative; }
+  .barra .s:first-child { border-radius: 4px 0 0 4px; }
+  .barra .s:last-of-type { border-radius: 0 4px 4px 0; }
+  .barra .s:only-of-type { border-radius: 4px; }
+  .barra .s:hover { filter: brightness(1.12); }
+  .barra .total { font-size: 24px; color: var(--tinta); margin-left: 14px; white-space: nowrap; }
+  .s.obr { background: var(--azul); } .s.des { background: var(--laranja); } .s.opc { background: var(--azul-claro); }
+  .numeros { display: flex; gap: 48px; margin-top: 30px; }
+  .numeros div { font-size: 25px; color: var(--cinza); }
+  .numeros b { display: block; font-size: 84px; line-height: 1; color: var(--azul); }
+  .numeros div:nth-child(3) b { color: var(--tinta); }
+
+  .etapas { display: flex; gap: 18px; margin-top: 36px; }
+  .etapas .caixa-item { flex: 1; }
+  .etapas .caixa-item .passo { font-size: 21px; color: var(--laranja); font-weight: 700; }
+  .pesos .barra-linha { height: 54px; grid-template-columns: 560px 1fr; }
+  .pesos .barra .s { background: var(--azul); border-radius: 4px; }
+
+  .poc { grid-template-columns: repeat(3, 1fr); margin-top: 44px; gap: 18px; }
+  .poc .caixa-item { padding: 18px 22px; min-height: 112px; display: flex; gap: 14px; align-items: flex-start; }
+  .poc .num { min-width: 42px; height: 42px; line-height: 42px; font-size: 20px; margin: 2px 0 0; }
+  .poc h3 { font-size: 27px; margin-bottom: 2px; }
+  .poc p { font-size: 22px; color: var(--tinta); }
+
+  /* Fechamento */
+  .fim { background: var(--azul); color: var(--branco); }
+  .fim h2 { color: var(--branco); }
+  .fim .pend { margin-top: 56px; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; max-width: 1300px; }
+  .fim .pend div { border: 2px solid rgba(255,255,255,.35); border-radius: 10px; padding: 32px 34px; min-height: 200px; }
+  .fim .pend h3 { font-size: 32px; color: #FFD08A; margin-bottom: 6px; }
+  .fim .pend p { font-size: 26px; line-height: 1.4; color: #E3EEF9; }
+  .fim .faixas span { position: absolute; bottom: -10%; height: 60%; transform: skewX(-18deg); }
+  .fim .faixas .f1 { right: -60px; width: 200px; background: var(--azul-escuro); }
+  .fim .faixas .f2 { right: 160px; width: 46px; background: var(--laranja); }
+
+  /* Índice */
+  .indice { position: absolute; inset: 0; background: rgba(0,58,112,.96); z-index: 30; display: none; padding: 70px 90px; color: var(--branco); }
+  .indice.aberto { display: block; }
+  .indice h2 { color: var(--branco); font-size: 40px; margin-bottom: 30px; }
+  .indice ol { columns: 2; column-gap: 60px; list-style: none; }
+  .indice button { font: inherit; font-size: 24px; color: var(--branco); background: none; border: none; text-align: left; padding: 10px 0; cursor: pointer; width: 100%; }
+  .indice button:hover { color: #FFD08A; }
+  .indice .atual { color: #FFD08A; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+
+  <!-- 1. Capa -->
+  <section class="slide capa" data-titulo="Capa">
+    <div class="faixas"><span class="f1"></span><span class="f2"></span></div>
+    <div class="conteudo">
+      <h1>Arquitetura de Referência de IPM</h1>
+      <p class="sub">Monitoramento de desempenho de infraestrutura: o que a solução deve fazer e como cotar ferramentas</p>
+      <p class="meta">Arquitetura de TI<br>Dezembro de 2026</p>
+    </div>
+    <p class="dica">Setas ← → para navegar, F para tela cheia, O para o índice</p>
+  </section>
+
+  <!-- 2. Para que serve -->
+  <section class="slide" data-titulo="Para que serve">
+    <h2>Uma base única para cotar e contratar IPM</h2>
+    <p class="lead">Neutra em relação a fornecedores. Apoiada na Gartner, em padrões abertos e no documento de domínios.</p>
+    <div class="duas-col">
+      <div>
+        <div class="rotulo-col">O que o documento entrega</div>
+        <ul class="lista-marcas">
+          <li>Escopo e fronteiras do IPM em relação aos outros domínios</li>
+          <li>Arquitetura de referência em seis camadas</li>
+          <li>58 requisitos com prioridade e forma de comprovação</li>
+          <li>Critérios de avaliação com pesos e roteiro de prova de conceito</li>
+        </ul>
+      </div>
+      <div>
+        <div class="rotulo-col">Como usar na cotação</div>
+        <ol class="lista-passos">
+          <li><span class="num">1</span>Enviar as seções 2 a 7 como descrição técnica</li>
+          <li><span class="num">2</span>Pedir resposta a cada requisito, com evidência</li>
+          <li><span class="num">3</span>Pontuar as propostas pelos critérios e pesos</li>
+          <li><span class="num">4</span>Confirmar na prova de conceito</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. O que é IPM -->
+  <section class="slide" data-titulo="O que é IPM">
+    <h2>IPM responde a uma pergunta sobre a infraestrutura</h2>
+    <p class="pergunta">O recurso está disponível, saudável, com desempenho adequado e com capacidade suficiente?</p>
+    <p class="lead" style="margin-top:26px">Corresponde ao mercado de Infrastructure Monitoring Tools (IMT) da Gartner. As oito funções obrigatórias desse mercado são a base, não o diferencial:</p>
+    <div class="grid funcoes" style="grid-template-columns:repeat(4,1fr);margin-top:22px;gap:14px">
+      <div class="caixa-item"><h3>Servidores</h3><p>SO e hardware: CPU, memória, disco, temperatura</p></div>
+      <div class="caixa-item"><h3>Hipervisores</h3><p>Disponibilidade e utilização</p></div>
+      <div class="caixa-item"><h3>Contêineres</h3><p>Ambientes orquestrados</p></div>
+      <div class="caixa-item"><h3>Bancos de dados</h3><p>Instâncias de vários fabricantes</p></div>
+      <div class="caixa-item"><h3>Rede</h3><p>Roteadores, switches, balanceadores</p></div>
+      <div class="caixa-item"><h3>Storage</h3><p>NAS, SAN e fabric SAN</p></div>
+      <div class="caixa-item"><h3>Alertas</h3><p>Por limiar configurável</p></div>
+      <div class="caixa-item"><h3>Painéis</h3><p>Tendência em períodos variáveis</p></div>
+    </div>
+    <p class="fonte-nota">Fonte: Gartner Peer Insights, Infrastructure Monitoring Tools, funções obrigatórias (julho de 2026)</p>
+  </section>
+
+  <!-- 4. Domínios -->
+  <section class="slide" data-titulo="Um domínio não sobrepõe o outro">
+    <h2>Um domínio não sobrepõe o outro</h2>
+    <p class="lead">Cada função tem um único dono. O IPM faz só o que é de infraestrutura e entrega o resto por integração.</p>
+    <div class="grid dominios">
+      <div class="caixa-item destaque"><div class="dono">Escopo deste documento</div><h3>IPM</h3><p>Disponibilidade, saúde, utilização e capacidade de servidores, virtualização, contêineres, storage, rede e backup</p></div>
+      <div class="caixa-item"><div class="dono">Outro domínio</div><h3>Observabilidade</h3><p>Aplicação, traces, experiência do usuário e SLO de serviço</p></div>
+      <div class="caixa-item"><div class="dono">Outro domínio</div><h3>NPMD</h3><p>Desempenho do tráfego, por fluxos e pacotes de rede</p></div>
+      <div class="caixa-item"><div class="dono">Outro domínio</div><h3>Especializado</h3><p>Diagnóstico profundo de um único tipo de componente, inclusive o mainframe</p></div>
+      <div class="caixa-item"><div class="dono">Camada de eventos</div><h3>Event intelligence</h3><p>Correlação entre domínios, impacto em serviço e prioridade</p></div>
+    </div>
+    <div class="regra">A ferramenta que não é dona de uma função <strong>usa os dados como contexto, mas não gera alerta nem incidente</strong>. A CMDB é a fonte oficial dos ativos; o ITSM registra os incidentes.</div>
+  </section>
+
+  <!-- 5. Mercado -->
+  <section class="slide" data-titulo="O mercado em 2026">
+    <h2>O que muda no mercado em 2026</h2>
+    <div class="mercado">
+      <p class="frase-forte">O básico ficou parecido entre os fornecedores.<span>O diferencial passa a ser análise de dados, automação, integração e escala.</span></p>
+      <ul class="lista-marcas">
+        <li>Análise de dados e automação viram o principal diferencial</li>
+        <li>Ambientes híbridos e multinuvem exigem descoberta dinâmica</li>
+        <li>GPU e cargas de IA entram no escopo, para planejamento de capacidade</li>
+        <li>Monitoramento, observabilidade, event intelligence e rede estão convergindo</li>
+        <li>Por isso a avaliação dá mais peso a eventos, integração e escala</li>
+      </ul>
+    </div>
+    <p class="fonte-nota">Fonte: Gartner, Market Guide for Infrastructure Monitoring Tools, 13 de abril de 2026 (resumo público)</p>
+  </section>
+
+  <!-- 6. Arquitetura -->
+  <section class="slide arq" data-titulo="Arquitetura em seis camadas">
+    <h2>O IPM coleta, qualifica e entrega</h2>
+    <div class="bloco" style="left:80px;top:160px;width:900px;height:96px"><b>1. Ativos monitorados</b><small>Servidores, SO, virtualização, contêineres, bancos de dados, storage, rede, backup, nuvem e GPU</small></div>
+    <div class="container" style="left:80px;top:300px;width:900px;height:430px"><span>Solução IPM</span></div>
+    <div class="bloco" style="left:110px;top:350px;width:840px;height:76px"><b>2. Coleta</b><small>Com e sem agente; coletores por site com buffer local</small></div>
+    <div class="bloco forte" style="left:110px;top:440px;width:840px;height:76px"><b>3. Processamento e qualificação</b><small>Linha de base, limiar dinâmico, deduplicação, evento único sobre o causador</small></div>
+    <div class="bloco" style="left:110px;top:530px;width:840px;height:76px"><b>4. Armazenamento</b><small>Séries temporais, logs, eventos, inventário e topologia</small></div>
+    <div class="bloco" style="left:110px;top:620px;width:840px;height:76px"><b>5. Análise e apresentação</b><small>Painéis, mapa de topologia, capacidade e relatórios</small></div>
+    <div class="container" style="left:1040px;top:300px;width:480px;height:430px"><span>6. Integração</span></div>
+    <div class="dest ei" style="left:1070px;top:350px;width:420px;height:52px">Event intelligence</div>
+    <div class="dest" style="left:1070px;top:412px;width:420px;height:52px">ITSM</div>
+    <div class="dest" style="left:1070px;top:474px;width:420px;height:52px">CMDB</div>
+    <div class="dest" style="left:1070px;top:536px;width:420px;height:52px">Automação</div>
+    <div class="dest" style="left:1070px;top:598px;width:420px;height:52px">Pipeline corporativo (OTLP)</div>
+    <div class="dest" style="left:1070px;top:660px;width:420px;height:52px">Identidade e cofre</div>
+    <div class="seg" style="left:80px;top:756px;width:1440px;height:56px">Segurança e governança em todas as camadas: coleta cifrada, cofre, SSO e RBAC, auditoria, retenção e portabilidade</div>
+    <svg viewBox="0 0 1600 900" aria-hidden="true">
+      <defs><marker id="seta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#56667A"/></marker></defs>
+      <g fill="none" stroke="#56667A" stroke-width="2.5">
+        <path d="M530 256V348" marker-end="url(#seta)"/>
+        <path d="M530 426V438" marker-end="url(#seta)"/>
+        <path d="M530 516V528" marker-end="url(#seta)"/>
+        <path d="M530 606V618" marker-end="url(#seta)"/>
+        <path d="M950 478H1005V376H1068" marker-end="url(#seta)"/>
+        <path d="M950 568H1015V624H1068" marker-end="url(#seta)"/>
+      </g>
+      <text x="548" y="292" font-size="19" fill="#56667A" font-family="inherit">métricas, logs, eventos e inventário</text>
+    </svg>
+  </section>
+
+  <!-- 7. Princípios -->
+  <section class="slide" data-titulo="Princípios">
+    <h2>Nove princípios orientam a arquitetura</h2>
+    <div class="grid principios">
+      <div class="caixa-item destaque"><h3>Separação de responsabilidades</h3><p>Um domínio não sobrepõe o outro; correlação entre domínios fica fora do IPM</p></div>
+      <div class="caixa-item"><h3>Evento qualificado como contrato</h3><p>Ativo, severidade, instante, origem e descrição em todo evento</p></div>
+      <div class="caixa-item"><h3>Padrões abertos</h3><p>OTLP, API REST, syslog e SNMP; nenhum dado preso a formato proprietário</p></div>
+      <div class="caixa-item"><h3>CMDB como fonte de verdade</h3><p>O IPM descobre e propõe; a CMDB reconcilia</p></div>
+      <div class="caixa-item"><h3>Coleta perto do ativo</h3><p>Coletores por site e zona de rede, com buffer local</p></div>
+      <div class="caixa-item"><h3>Configuração por modelo e código</h3><p>Descoberta, templates versionados e API</p></div>
+      <div class="caixa-item"><h3>Menos ruído antes de mais alertas</h3><p>Limiar dinâmico, deduplicação, topologia e janelas de manutenção</p></div>
+      <div class="caixa-item"><h3>Segurança por padrão</h3><p>Coleta cifrada, cofre, privilégio mínimo, RBAC e auditoria</p></div>
+      <div class="caixa-item"><h3>Dados sob governança</h3><p>Retenção definida pela organização e exportação em formato aberto</p></div>
+    </div>
+  </section>
+
+  <!-- 8. Cobertura -->
+  <section class="slide" data-titulo="Cobertura por tipo de ativo">
+    <h2>O que o IPM precisa cobrir</h2>
+    <p class="lead">Na cotação, peça a matriz de compatibilidade cruzada com o inventário real.</p>
+    <div class="grid cobertura">
+      <div class="caixa-item"><h3>Hardware de servidores</h3><p>Redfish e IPMI pela BMC</p></div>
+      <div class="caixa-item"><h3>Sistemas operacionais</h3><p>Agente, WMI/WinRM, SSH, syslog</p></div>
+      <div class="caixa-item"><h3>Virtualização</h3><p>APIs dos hipervisores</p></div>
+      <div class="caixa-item"><h3>Contêineres</h3><p>API do orquestrador, OTLP</p></div>
+      <div class="caixa-item"><h3>Bancos de dados</h3><p>Conexão nativa somente leitura</p></div>
+      <div class="caixa-item"><h3>Storage</h3><p>SMI-S, APIs REST, SNMP</p></div>
+      <div class="caixa-item"><h3>Dispositivos de rede</h3><p>SNMP v2c e v3, gNMI, syslog</p></div>
+      <div class="caixa-item"><h3>Backup</h3><p>APIs das plataformas</p></div>
+      <div class="caixa-item"><h3>Nuvem pública</h3><p>Integração nativa com os provedores</p></div>
+      <div class="caixa-item"><h3>GPU e IA</h3><p>Agente e interfaces dos fabricantes</p></div>
+      <div class="caixa-item"><h3>Testes ativos</h3><p>ICMP, TCP, DNS, HTTP e certificados TLS</p></div>
+      <div class="caixa-item pendente"><h3>Fora do escopo: mainframe</h3><p>Já tem ferramenta específica, no domínio especializado</p></div>
+    </div>
+  </section>
+
+  <!-- 9. Integração -->
+  <section class="slide" data-titulo="Integração e evento qualificado">
+    <h2>O evento qualificado é o contrato</h2>
+    <div class="integra">
+      <div>
+        <div class="fluxo">
+          <div class="etapa ipm">IPM<small>qualifica o evento</small></div>
+          <div class="seta"></div>
+          <div class="etapa ei">Event intelligence<small>correlaciona domínios</small></div>
+          <div class="seta"></div>
+          <div class="etapa itsm">ITSM<small>registra o incidente</small></div>
+          <svg class="direto" viewBox="0 0 820 70" aria-hidden="true"><defs><marker id="seta2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#F39200"/></marker></defs><path d="M116 0V36H704V4" fill="none" stroke="#F39200" stroke-width="3" stroke-dasharray="8 6" marker-end="url(#seta2)"/><text x="410" y="62" text-anchor="middle" font-size="20" fill="#14304F">abertura direta, quando configurada; um caminho por tipo de evento</text></svg>
+        </div>
+        <div class="grid contratos">
+          <div class="caixa-item"><h3>CMDB</h3><p>Envia ativos descobertos; recebe dono, serviço e criticidade</p></div>
+          <div class="caixa-item"><h3>Automação</h3><p>Webhooks de remediação e API de configuração</p></div>
+          <div class="caixa-item"><h3>Pipeline corporativo</h3><p>Métricas, logs e eventos em OTLP e syslog</p></div>
+          <div class="caixa-item"><h3>Identidade e cofre</h3><p>SSO para usuários e credenciais de coleta</p></div>
+        </div>
+      </div>
+      <div style="margin-top:44px">
+        <div class="rotulo-col">11 campos obrigatórios por evento</div>
+        <div class="campos">
+          <span>Identificador único</span><span>Domínio e origem</span><span>Ativo e ID da CMDB</span><span>Tipo de ativo</span><span>Severidade</span><span>Classe ITIL</span><span>Estado</span><span>Instante em UTC</span><span>Condição, valor e limiar</span><span>Descrição</span><span>Chave de deduplicação</span>
+        </div>
+        <p style="font-size:24px;margin-top:30px;color:var(--cinza)">Repetições atualizam o evento aberto. O IPM encerra o evento sozinho quando a condição se normaliza.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10. Sobreposição e sombreamento -->
+  <section class="slide" data-titulo="Sobreposição e sombreamento">
+    <h2>Sem sobreposição e sem sombreamento</h2>
+    <div class="comparacao">
+      <div class="vazio"></div><div class="cab">Sobreposição</div><div class="cab som">Sombreamento</div>
+      <div class="rot">O que é</div><div>Duas ferramentas fazem a mesma função sobre o mesmo alvo, ao mesmo tempo</div><div>A função existe em duas ferramentas, mas só uma é usada; a outra fica na sombra</div>
+      <div class="rot">Exemplo</div><div>IPM e observabilidade alertam sobre a CPU do mesmo servidor</div><div>Módulo de infraestrutura ativo na observabilidade, mas a CPU é tratada só no IPM</div>
+      <div class="rot">Efeito</div><div>Incidentes duplicados e números divergentes</div><div>Recurso sem uso, dado divergente e alerta sem dono</div>
+    </div>
+    <ul class="regras-som">
+      <li>Cada função tem um único dono</li>
+      <li>Na ferramenta que não é dona, a função fica desativada</li>
+      <li>Quem não é dono usa os dados só como contexto</li>
+      <li>A proposta declara funções de outros domínios e como desativá-las (IPM-57)</li>
+      <li>Verificação periódica das ferramentas em uso e do AS-built de cada uma (IPM-58)</li>
+      <li>Exceção só com registro de motivo, responsável e data de fim</li>
+    </ul>
+  </section>
+
+  <!-- 11. Requisitos -->
+  <section class="slide" data-titulo="Requisitos para cotação">
+    <h2>58 requisitos, 45 eliminatórios</h2>
+    <div class="numeros">
+      <div><b>45</b>obrigatórios, eliminam a proposta</div>
+      <div><b style="color:#B86A00">13</b>desejáveis, somam pontos</div>
+    </div>
+    <div class="grafico">
+      <div class="legenda"><span><i style="background:var(--azul)"></i>Obrigatório</span><span><i style="background:var(--laranja)"></i>Desejável</span></div>
+      <div id="req"></div>
+    </div>
+  </section>
+
+  <!-- 12. Avaliação -->
+  <section class="slide" data-titulo="Avaliação técnica">
+    <h2>Avaliação técnica em duas etapas</h2>
+    <div class="etapas">
+      <div class="caixa-item"><div class="passo">Etapa 1</div><h3>Habilitação técnica</h3><p>Eliminatória: todos os obrigatórios comprovados</p></div>
+      <div class="caixa-item destaque"><div class="passo">Etapa 2</div><h3>Pontuação técnica</h3><p>Notas de 0 a 4 por critério, total de 0 a 100</p></div>
+    </div>
+    <div class="grafico pesos">
+      <div class="rotulo-col" style="margin-top:6px">Pesos da pontuação técnica</div>
+      <div id="pesos"></div>
+    </div>
+  </section>
+
+  <!-- 13. Prova de conceito -->
+  <section class="slide" data-titulo="Prova de conceito">
+    <h2>Prova de conceito em 12 cenários</h2>
+    <div class="grid poc">
+      <div class="caixa-item"><span class="num">1</span><div><h3>Descoberta</h3><p>Ativos aparecem com o modelo aplicado</p></div></div>
+      <div class="caixa-item destaque"><span class="num">2</span><div><h3>Falha em cascata</h3><p>Um evento só, sobre o storage causador</p></div></div>
+      <div class="caixa-item"><span class="num">3</span><div><h3>Ruído</h3><p>Sem duplicar; encerra ao normalizar</p></div></div>
+      <div class="caixa-item"><span class="num">4</span><div><h3>Sazonalidade</h3><p>Limiar dinâmico ignora o pico normal</p></div></div>
+      <div class="caixa-item"><span class="num">5</span><div><h3>Manutenção</h3><p>Mudança no ITSM suprime eventos</p></div></div>
+      <div class="caixa-item"><span class="num">6</span><div><h3>Contrato de eventos</h3><p>Campos obrigatórios chegam completos</p></div></div>
+      <div class="caixa-item"><span class="num">7</span><div><h3>Abertura direta</h3><p>Um incidente só, sem duplicar o caminho</p></div></div>
+      <div class="caixa-item"><span class="num">8</span><div><h3>CMDB</h3><p>Reconciliação e ID no evento</p></div></div>
+      <div class="caixa-item"><span class="num">9</span><div><h3>Perda de comunicação</h3><p>Coletor volta sem lacuna nos dados</p></div></div>
+      <div class="caixa-item"><span class="num">10</span><div><h3>Falha do núcleo</h3><p>O monitoramento continua</p></div></div>
+      <div class="caixa-item"><span class="num">11</span><div><h3>Saída aberta</h3><p>OTLP e exportação de modelos e regras</p></div></div>
+      <div class="caixa-item"><span class="num">12</span><div><h3>Segurança</h3><p>SNMPv3, cofre, SSO, perfis e auditoria</p></div></div>
+    </div>
+  </section>
+
+  <!-- 14. Pendências -->
+  <section class="slide fim" data-titulo="Decisões registradas">
+    <div class="faixas"><span class="f1"></span><span class="f2"></span></div>
+    <h2>Decisões registradas</h2>
+    <div class="pend">
+      <div><h3>Mainframe</h3><p>Fica fora do IPM. Já tem ferramenta específica, no domínio de diagnóstico especializado.</p></div>
+      <div><h3>Abertura de incidentes</h3><p>O IPM pode abrir direto no ITSM ou passar pela event intelligence. Cada tipo de evento usa um só caminho.</p></div>
+      <div><h3>Escopo técnico</h3><p>Documento e apresentação tratam só do escopo técnico. A avaliação tem habilitação e pontuação técnica.</p></div>
+      <div><h3>Revisão de sombreamento</h3><p>Verificação periódica das ferramentas em uso e do AS-built de cada uma (IPM-58).</p></div>
+    </div>
+  </section>
+
+  <div class="progresso" id="progresso"></div>
+  <div class="rodape" id="rodape">
+    <span>Arquitetura de Referência de IPM</span>
+    <span class="nav">
+      <button type="button" id="ant" aria-label="Slide anterior">Anterior</button>
+      <span id="contador">1 / 14</span>
+      <button type="button" id="prox" aria-label="Próximo slide">Próximo</button>
+      <button type="button" id="abrirIndice" aria-label="Abrir índice">Índice</button>
+    </span>
+  </div>
+  <div class="wipe" id="wipe" aria-hidden="true"><span class="w1"></span><span class="w2"></span></div>
+  <div class="indice" id="indice" role="dialog" aria-label="Índice dos slides">
+    <h2>Índice</h2>
+    <ol id="listaIndice"></ol>
+  </div>
+</div>
+
+<script>
+(function () {
+  // Dados dos gráficos (seção 8 e 9.2 do documento)
+  var grupos = [
+    ["Coleta e cobertura", 14, 4, 0],
+    ["Processamento e qualificação", 8, 2, 0],
+    ["Análise e apresentação", 3, 4, 0],
+    ["Integração", 7, 1, 0],
+    ["Segurança e conformidade", 4, 0, 0],
+    ["Plataforma, dados e operação", 9, 2, 0]
+  ];
+  var pesos = [
+    ["Cobertura e coleta", 20],
+    ["Qualidade dos eventos e redução de ruído", 20],
+    ["Integração e padrões abertos", 20],
+    ["Escala, resiliência e operação", 15],
+    ["Análise e usabilidade", 10],
+    ["Segurança e conformidade", 10],
+    ["Fornecedor e suporte", 5]
+  ];
+  var u = 36, req = document.getElementById("req");
+  grupos.forEach(function (g) {
+    var total = g[1] + g[2] + g[3];
+    var html = '<div class="barra-linha"><span class="nome">' + g[0] + '</span><span class="barra">';
+    if (g[1]) html += '<span class="s obr" style="width:' + g[1] * u + 'px" title="' + g[0] + ': ' + g[1] + ' obrigatórios"></span>';
+    if (g[2]) html += '<span class="s des" style="width:' + g[2] * u + 'px" title="' + g[0] + ': ' + g[2] + ' desejáveis"></span>';
+    if (g[3]) html += '<span class="s opc" style="width:' + g[3] * u + 'px" title="' + g[0] + ': ' + g[3] + ' opcional"></span>';
+    var partes = [g[1] + " obrig."];
+    if (g[2]) partes.push(g[2] + " desej.");
+    if (g[3]) partes.push(g[3] + " opc.");
+    html += '<span class="total"><b>' + total + '</b>  (' + partes.join(", ") + ')</span></span></div>';
+    req.insertAdjacentHTML("beforeend", html);
+  });
+  var pw = document.getElementById("pesos");
+  pesos.forEach(function (p) {
+    pw.insertAdjacentHTML("beforeend", '<div class="barra-linha"><span class="nome">' + p[0] + '</span><span class="barra"><span class="s" style="width:' + p[1] * 38 + 'px" title="' + p[0] + ': peso ' + p[1] + '"></span><span class="total"><b>' + p[1] + '</b></span></span></div>');
+  });
+
+  // Navegação
+  var stage = document.getElementById("stage");
+  var slides = Array.prototype.slice.call(document.querySelectorAll(".slide"));
+  var wipe = document.getElementById("wipe");
+  var contador = document.getElementById("contador");
+  var progresso = document.getElementById("progresso");
+  var indice = document.getElementById("indice");
+  var lista = document.getElementById("listaIndice");
+  var reduz = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var atual = 0, ocupado = false;
+
+  function escala() {
+    var s = Math.min(window.innerWidth / 1600, window.innerHeight / 900);
+    stage.style.transform = "translate(-50%, -50%) scale(" + s + ")";
+    stage.style.transformOrigin = "center center";
+  }
+
+  function mostrar(i) {
+    slides.forEach(function (s, k) { s.classList.toggle("active", k === i); s.setAttribute("aria-hidden", k === i ? "false" : "true"); });
+    atual = i;
+    contador.textContent = (i + 1) + " / " + slides.length;
+    progresso.style.width = ((i + 1) / slides.length * 100) + "%";
+    var escuro = slides[i].classList.contains("capa") || slides[i].classList.contains("fim");
+    stage.classList.toggle("escuro", escuro);
+    if (history.replaceState) history.replaceState(null, "", "#" + (i + 1));
+    Array.prototype.forEach.call(lista.querySelectorAll("button"), function (b, k) { b.classList.toggle("atual", k === i); });
+  }
+
+  function ir(i) {
+    if (i < 0 || i >= slides.length || i === atual || ocupado) return;
+    if (reduz) { mostrar(i); return; }
+    ocupado = true;
+    wipe.className = "wipe run" + (i < atual ? " volta" : "");
+    setTimeout(function () { mostrar(i); }, 380);
+    setTimeout(function () { wipe.className = "wipe"; ocupado = false; }, 840);
+  }
+
+  slides.forEach(function (s, k) {
+    var li = document.createElement("li");
+    var b = document.createElement("button");
+    b.type = "button";
+    b.textContent = (k + 1) + ". " + s.getAttribute("data-titulo");
+    b.addEventListener("click", function () { fecharIndice(); ir(k); });
+    li.appendChild(b); lista.appendChild(li);
+  });
+  function abrirIndice() { indice.classList.add("aberto"); var b = lista.querySelectorAll("button")[atual]; if (b) b.focus(); }
+  function fecharIndice() { indice.classList.remove("aberto"); }
+
+  document.getElementById("ant").addEventListener("click", function () { ir(atual - 1); });
+  document.getElementById("prox").addEventListener("click", function () { ir(atual + 1); });
+  document.getElementById("abrirIndice").addEventListener("click", abrirIndice);
+
+  document.addEventListener("keydown", function (e) {
+    if (indice.classList.contains("aberto")) { if (e.key === "Escape" || e.key === "o" || e.key === "O") fecharIndice(); return; }
+    switch (e.key) {
+      case "ArrowRight": case "PageDown": case " ": case "Enter": e.preventDefault(); ir(atual + 1); break;
+      case "ArrowLeft": case "PageUp": case "Backspace": e.preventDefault(); ir(atual - 1); break;
+      case "Home": ir(0); break;
+      case "End": ir(slides.length - 1); break;
+      case "f": case "F":
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {});
+        else if (document.exitFullscreen) document.exitFullscreen().catch(function () {});
+        break;
+      case "o": case "O": abrirIndice(); break;
+    }
+  });
+
+  var x0 = null;
+  document.addEventListener("touchstart", function (e) { x0 = e.touches[0].clientX; }, { passive: true });
+  document.addEventListener("touchend", function (e) {
+    if (x0 === null) return;
+    var dx = e.changedTouches[0].clientX - x0;
+    if (Math.abs(dx) > 50) ir(atual + (dx < 0 ? 1 : -1));
+    x0 = null;
+  });
+
+  window.addEventListener("resize", escala);
+  escala();
+  var h = parseInt(location.hash.replace("#", ""), 10);
+  mostrar(h >= 1 && h <= slides.length ? h - 1 : 0);
+})();
+</script>
+</body>
+</html>
